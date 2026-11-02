@@ -1,0 +1,10 @@
+target/
+out/
+report.json
+*.db
+*.db-wal
+*.db-shm
+*.db-journal
+.idea/
+.vscode/
+*.class
