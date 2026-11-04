@@ -1,0 +1,30 @@
+{
+  "runId": "demo-1",
+  "steps": [
+    {
+      "id": "lint",
+      "kind": "sleep",
+      "sleepMs": 200,
+      "timeoutMs": 2000,
+      "expectedMs": 1000,
+      "dependsOn": []
+    },
+    {
+      "id": "test",
+      "kind": "sleep",
+      "sleepMs": 200,
+      "timeoutMs": 2000,
+      "expectedMs": 5000,
+      "dependsOn": []
+    },
+    {
+      "id": "package",
+      "kind": "http",
+      "method": "GET",
+      "url": "http://127.0.0.1:9/nowhere",
+      "timeoutMs": 2000,
+      "expectedMs": 2000,
+      "dependsOn": ["lint", "test"]
+    }
+  ]
+}
