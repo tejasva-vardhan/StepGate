@@ -1,42 +1,49 @@
-# stepgate
+# StepGate
 
-A local runner for a list of steps. A step can wait on other steps.
+StepGate runs workflows with dependent steps on one machine. The Java planner
+reads a workflow JSON file and sends ready steps in waves. The Go runner
+executes HTTP requests, sleeps, or explicit failures with a fixed-size worker
+pool and saves results in SQLite.
 
-Java reads the workflow, rejects a cycle, and sends one wave at a time. Go runs that wave with a fixed pool of workers and stores the result in SQLite. Run the same file again with the same `runId` and a step that already succeeded is not executed again.
+## Quick start
 
-One machine. No UI, no shell commands, no queue. A step is an HTTP call, a sleep, or a forced failure.
+Requires JDK 21 or later, Maven, and Go 1.23 or later.
 
-## Run
+From the repository root, start the runner in one terminal.
 
-Java 21 or newer, Maven, and Go 1.23 or newer.
-
-Terminal 1, from `runner`:
-
-```
+```sh
+cd runner
 go run ./cmd/runner
 ```
 
-Listens on `127.0.0.1:8080`. The database file is `runner.db` in that directory. `STEPGATE_POOL` is the worker count (default 4). `STEPGATE_URL` on the Java side overrides the runner address (default `http://127.0.0.1:8080`).
+The runner listens on `127.0.0.1:8080` and creates `runner.db` in the
+`runner` directory by default.
 
-Terminal 2, from `planner`:
+In another terminal, run these commands from the repository root.
 
+```sh
+mvn -q -f planner/pom.xml -DskipTests package
+java -jar planner/target/planner.jar examples/demo.json
 ```
-mvn -q -DskipTests package
-java -jar target/planner.jar ..\examples\demo.json
-```
 
-`examples/demo.json` points `package` at a closed port on purpose. The first run exits 1: `lint` and `test` succeed, `package` fails. Run the same command again. `lint` and `test` come back with `"repeated": true` and `attempts` still 1. `package` runs again because the first attempt failed, so `attempts` is 2.
+The planner prints the results and writes `report.json` in the current directory.
+Run the same Java command twice against the same database to see how retries
+work on a fresh database.
 
-`report.json` is written in the directory you started Java from.
+| Step | First run | Second run with the same `runId` |
+| --- | --- | --- |
+| `lint` and `test` | Both succeed in the first wave. | Both return their stored results with `repeated: true` and `attempts: 1`. |
+| `package` | Fails in the second wave because the demo targets a closed local port. | Runs again and reports `attempts: 2`. |
+
+Both runs exit with status 1 because `package` fails.
 
 ## Tests
 
-```
-cd planner
-mvn test
+Run these commands from the repository root.
 
-cd runner
-go test ./...
+```sh
+mvn -f planner/pom.xml test
+(cd runner && go test ./...)
 ```
 
 ## What to be able to explain
