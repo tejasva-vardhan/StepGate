@@ -27,8 +27,8 @@ java -jar planner/target/planner.jar examples/demo.json
 ```
 
 The planner prints the results and writes `report.json` in the current directory.
-Run the same Java command twice against the same database to see how retries
-work on a fresh database.
+Start with a fresh database and run the same Java command twice to see how
+retries work.
 
 | Step | First run | Second run with the same `runId` |
 | --- | --- | --- |
@@ -36,6 +36,35 @@ work on a fresh database.
 | `package` | Fails in the second wave because the demo targets a closed local port. | Runs again and reports `attempts: 2`. |
 
 Both runs exit with status 1 because `package` fails.
+
+## Configuration
+
+| Variable | Read by | Default | Purpose |
+| --- | --- | --- | --- |
+| `STEPGATE_ADDR` | Runner | `127.0.0.1:8080` | Address to listen on. |
+| `STEPGATE_DB` | Runner | `runner.db` | SQLite file, relative to the runner's working directory unless an absolute path is supplied. |
+| `STEPGATE_POOL` | Runner | `4` | Maximum number of steps the runner executes concurrently in a wave. |
+| `STEPGATE_URL` | Planner | `http://127.0.0.1:8080` | Base URL for the runner. |
+
+## Scheduling and retries
+
+The planner rejects cyclic workflows before sending any steps to the runner. It
+waits for each wave to finish before sending another. A step is ready when all
+its dependencies have succeeded. Failures skip their direct and indirect
+dependents. Other branches can keep running.
+
+The runner stores results by `runId` and step ID. With the same database and
+`runId`, it reuses successes and retries failed actions. If the runner stops
+while an action is recorded as `STARTED`, a later run can execute it again,
+even if the previous attempt already produced a side effect. Use a fresh
+`runId` for an independent run.
+
+The planner estimates the critical path by adding the `expectedMs` values
+along the longest dependency chain. In the demo, `test` and `package` add up
+to 7,000 ms. The runner uses `timeoutMs` to limit execution time for HTTP and
+sleep steps.
+
+See [SPEC.md](SPEC.md) for the workflow format, runner API, and report fields.
 
 ## Tests
 
@@ -45,17 +74,3 @@ Run these commands from the repository root.
 mvn -f planner/pom.xml test
 (cd runner && go test ./...)
 ```
-
-## What to be able to explain
-
-A cycle is rejected in `Graph.java`. The runner is not called.
-
-`Planner.java` sends a wave, then skips every step that was waiting on a failure, including a step that was only waiting on a skipped step. A step that does not depend on the failure still runs.
-
-`sqlite.go` is the part that makes a second run different from the first. `SUCCESS` is returned as stored. `FAILED` runs again. `STARTED` means the process died after writing the row and before the final status, so that action can run again. A stored success is not repeated. This is not exactly-once.
-
-`expectedMs` is not a timer. `CriticalPath.java` uses it for the slowest chain. In the demo that chain is `test` then `package`, 7000 ms. If two branches are equal, the earlier id wins, so the answer does not change between runs.
-
-`pool.go` is a fixed set of goroutines reading one channel. A wave of ten steps still has at most `STEPGATE_POOL` of them running.
-
-`Json.java` exists because the JDK still has no JSON parser and these two payloads are small. The graph fields stay in Java. Go never sees `dependsOn`.
