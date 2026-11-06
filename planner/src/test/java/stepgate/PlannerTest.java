@@ -75,6 +75,45 @@ class PlannerTest {
     }
 
     @Test
+    void joinWaitsForDependenciesThatFinishInDifferentWaves() throws Exception {
+        Script script = new Script();
+        Planner.Outcome outcome = new Planner(script).run(Workflow.parse("""
+                {
+                  "runId": "join",
+                  "steps": [
+                    {"id": "publish", "kind": "sleep", "sleepMs": 1, "timeoutMs": 1000, "expectedMs": 1, "dependsOn": ["lint", "test"]},
+                    {"id": "lint", "kind": "sleep", "sleepMs": 1, "timeoutMs": 1000, "expectedMs": 1, "dependsOn": []},
+                    {"id": "build", "kind": "sleep", "sleepMs": 1, "timeoutMs": 1000, "expectedMs": 1, "dependsOn": []},
+                    {"id": "test", "kind": "sleep", "sleepMs": 1, "timeoutMs": 1000, "expectedMs": 1, "dependsOn": ["build"]}
+                  ]
+                }
+                """));
+
+        assertEquals(List.of(List.of("lint", "build"), List.of("test"), List.of("publish")), script.waves);
+        assertEquals("SUCCESS", status(outcome, "publish"));
+        assertEquals(0, outcome.report.exitCode());
+    }
+
+    @Test
+    void skippedStepNamesTheFirstFailedDependencyInWorkflowOrder() throws Exception {
+        Script script = new Script().fail("lint").fail("test");
+        Planner.Outcome outcome = new Planner(script).run(Workflow.parse("""
+                {
+                  "runId": "skip-order",
+                  "steps": [
+                    {"id": "lint", "kind": "fail", "message": "lint failed", "expectedMs": 1, "dependsOn": []},
+                    {"id": "test", "kind": "fail", "message": "test failed", "expectedMs": 1, "dependsOn": []},
+                    {"id": "publish", "kind": "sleep", "sleepMs": 1, "timeoutMs": 1000, "expectedMs": 1, "dependsOn": ["test", "lint"]}
+                  ]
+                }
+                """));
+
+        assertEquals(List.of(List.of("lint", "test")), script.waves);
+        assertEquals("SKIPPED", status(outcome, "publish"));
+        assertEquals("upstream_failed:test", report(outcome, "publish").reason());
+    }
+
+    @Test
     void secondRunSendsFinishedStepsAgainAndKeepsTheRunnersAnswer() throws Exception {
         String workflow = """
                 {
