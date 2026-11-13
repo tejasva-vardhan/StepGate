@@ -74,3 +74,14 @@ Run these commands from the repository root.
 mvn -f planner/pom.xml test
 (cd runner && go test ./...)
 ```
+
+The planner suite checks dependency validation, wave ordering, skip reasons,
+critical-path estimates, and the JSON report. Run the workflow, scheduling,
+and report tests together with this command.
+
+```sh
+mvn -f planner/pom.xml -Dtest=WorkflowTest,PlannerTest,PlannerReportTest test
+```
+
+The runner suite checks the HTTP API, worker limits, and how SQLite records
+successful steps and retries.
